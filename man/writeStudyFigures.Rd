@@ -29,11 +29,11 @@ The figure paths, invisibly.
 Draws the main manuscript figures from the tables of \code{\link[=writeStudyReport]{writeStudyReport()}}:
 \itemize{
 \item \code{discrimination}: each workflow's AUC difference from pooled lasso in
-every task and held-out database, with the mean, by predictor set.
+every task and held-out database, with the median, by predictor set.
 Flagged fits are drawn hollow;
-\item \code{localBaselines}: per task and held-out database, the AUCs of the
-single-source models beside coefficient averaging, probability
-ensembling and pooled lasso, by predictor set;
+\item \code{localBaselines}: the AUC difference from pooled lasso of coefficient
+averaging, probability ensembling and the best, largest and worst
+single-database model, per task and held-out database, by predictor set;
 \item \code{calibration}, with \code{calibrationCurveDirectory}: (A) each workflow's
 calibration-in-the-large and slope in every task and held-out database,
 and (B) the curves of pooled lasso, DualAvg and ODAL1 for bleeding after

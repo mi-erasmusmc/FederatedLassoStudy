@@ -2,11 +2,11 @@
 #'
 #' Draws the main manuscript figures from the tables of [writeStudyReport()]:
 #' - `discrimination`: each workflow's AUC difference from pooled lasso in
-#'   every task and held-out database, with the mean, by predictor set.
+#'   every task and held-out database, with the median, by predictor set.
 #'   Flagged fits are drawn hollow;
-#' - `localBaselines`: per task and held-out database, the AUCs of the
-#'   single-source models beside coefficient averaging, probability
-#'   ensembling and pooled lasso, by predictor set;
+#' - `localBaselines`: the AUC difference from pooled lasso of coefficient
+#'   averaging, probability ensembling and the best, largest and worst
+#'   single-database model, per task and held-out database, by predictor set;
 #' - `calibration`, with `calibrationCurveDirectory`: (A) each workflow's
 #'   calibration-in-the-large and slope in every task and held-out database,
 #'   and (B) the curves of pooled lasso, DualAvg and ODAL1 for bleeding after
@@ -48,7 +48,7 @@ writeStudyFigures <- function(reportDirectory, outputDirectory = reportDirectory
   dir.create(outputDirectory, recursive = TRUE, showWarnings = FALSE)
   figures <- list(
     discrimination = list(plot = discriminationFigure(evaluations), width = 7.5, height = 5.8),
-    localBaselines = list(plot = localBaselineFigure(local, evaluations), width = 7.5, height = 6.5)
+    localBaselines = list(plot = singleDatabaseFigure(evaluations), width = 7.5, height = 4.2)
   )
   if (!is.null(calibrationCurveDirectory)) {
     curves <- utils::read.csv(file.path(calibrationCurveDirectory, "export", "calibrationCurves.csv"),

@@ -169,7 +169,8 @@ discriminationFigure <- function(evaluations) {
   taskSlot <- match(levels(rows$task), figureLabels$task)
   rows$featureSet <- factor(figureLabels$featureSet[rows$featureSet], levels = figureLabels$featureSet)
   rows$shape <- interaction(rows$task, rows$flagged)
-  means <- stats::aggregate(aucDifference ~ method + featureSet + group, rows, mean)
+  # Medians, so that a single held-out database does not move the summary.
+  medians <- stats::aggregate(aucDifference ~ method + featureSet + group, rows, stats::median)
   # Methods fitted for one predictor set only are labelled in the other panel.
   fitted <- unique(rows[c("method", "featureSet", "group")])
   missing <- merge(unique(rows[c("method", "group")]), data.frame(featureSet = levels(rows$featureSet)))
@@ -182,7 +183,7 @@ discriminationFigure <- function(evaluations) {
     ggplot2::geom_vline(xintercept = 0, colour = figureInk[["muted"]], linewidth = 0.4) +
     ggplot2::geom_point(ggplot2::aes(colour = .data$task, shape = .data$shape), size = 1.8,
       position = ggplot2::position_jitter(height = 0.18, width = 0, seed = 1), stroke = 0.6) +
-    ggplot2::geom_point(data = means, shape = 124, size = 5, colour = figureInk[["primary"]]) +
+    ggplot2::geom_point(data = medians, shape = 124, size = 5, colour = figureInk[["primary"]]) +
     ggplot2::geom_text(data = missing, ggplot2::aes(x = 0, label = "Not fitted"), size = 3.2,
       colour = figureInk[["secondary"]], fontface = "italic") +
     ggplot2::facet_grid(group ~ featureSet, scales = "free_y", space = "free_y", switch = "y") +
@@ -191,7 +192,7 @@ discriminationFigure <- function(evaluations) {
     ggplot2::scale_x_continuous(labels = signed) +
     ggplot2::guides(colour = ggplot2::guide_legend(override.aes = list(shape = figureTaskShapes[taskSlot], size = 2.2))) +
     ggplot2::labs(x = "AUC difference from pooled lasso in the held-out database", y = NULL,
-      caption = "Each marker is one task and held-out database; the black tick is the mean. Hollow: flagged fit.") +
+      caption = "Each marker is one task and held-out database; the black tick is the median. Hollow: flagged fit.") +
     figureTheme() +
     ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 90),
       plot.caption = ggplot2::element_text(colour = figureInk[["secondary"]], hjust = 0))
@@ -260,7 +261,8 @@ curveParts <- function(curve, keys) {
 }
 
 calibrationSummaryFigure <- function(evaluations, curves, featureSet = "ageSexPhenotypes",
-                                     curveTask = "BleedWarfarin") {
+                                     curveTask = "BleedWarfarin", curveScale = c("observed", "ratio")) {
+  curveScale <- match.arg(curveScale)
   .data <- ggplot2::.data
   highlighted <- c(PooledLasso = "Pooled lasso", DualAvg = "DualAvg", ODAL1 = "ODAL1")
   background <- c(federated = "Other federated workflows", local = "Local-model baselines")
@@ -359,6 +361,13 @@ calibrationSummaryFigure <- function(evaluations, curves, featureSet = "ageSexPh
     }, character(1)))
   breaks <- c(0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5)
   percent <- function(x) paste0(formatC(100 * x, format = "fg", digits = 2), "%")
+  if (curveScale == "ratio") {
+    curvePlot <- calibrationRatioPlot(curve[shown, , drop = FALSE], offScale, colours, highlighted, breaks, percent,
+      curveTask)
+    return(deferredFigure(function() grid::grobTree(
+      grid::grobTree(ggplot2::ggplotGrob(measuresPlot), vp = grid::viewport(y = 1, height = 0.68, just = "top")),
+      grid::grobTree(ggplot2::ggplotGrob(curvePlot), vp = grid::viewport(y = 0, height = 0.32, just = "bottom")))))
+  }
   curvePlot <- ggplot2::ggplot(curve, ggplot2::aes(x = .data$predicted, y = .data$observed, colour = .data$group)) +
     ggplot2::geom_abline(colour = figureInk[["muted"]], linewidth = 0.3, linetype = "22") +
     # Pointwise 95% intervals, where the curve export holds them.
@@ -389,6 +398,51 @@ calibrationSummaryFigure <- function(evaluations, curves, featureSet = "ageSexPh
   deferredFigure(function() grid::grobTree(
     grid::grobTree(ggplot2::ggplotGrob(measuresPlot), vp = grid::viewport(y = 1, height = 0.68, just = "top")),
     grid::grobTree(ggplot2::ggplotGrob(curvePlot), vp = grid::viewport(y = 0, height = 0.32, just = "bottom"))))
+}
+
+# Figure 4B on a relative scale: the smoothed observed risk divided by the predicted risk, so that
+# ideal calibration is a flat line at 1 and differences between workflows are not compressed
+# against the diagonal of a log-log plot.
+calibrationRatioPlot <- function(curve, offScale, colours, highlighted, breaks, percent, curveTask) {
+  .data <- ggplot2::.data
+  curve$ratio <- curve$observed / curve$predicted
+  hasBand <- all(c("lower", "upper") %in% names(curve))
+  if (hasBand) {
+    curve$ratioLower <- curve$lower / curve$predicted
+    curve$ratioUpper <- curve$upper / curve$predicted
+  }
+  ratioBreaks <- c(0.25, 0.5, 1, 2, 4)
+  # Points beyond 50% predicted risk are named in the caption rather than over the curves.
+  offNote <- if (nrow(offScale)) paste0("\nNot shown: ", paste(sub("\n", " ", gsub("\n", " ", offScale$label)),
+    "in", offScale$database, collapse = "; "), ".") else ""
+  ylim <- range(curve$ratio, na.rm = TRUE)
+  ylim <- c(max(1 / 8, min(ylim[[1]], 1) / 1.15), min(8, max(ylim[[2]], 1) * 1.15))
+  xlim <- range(curve$predicted) * c(1 / 1.15, 1.15)
+  ggplot2::ggplot(curve, ggplot2::aes(x = .data$predicted, y = .data$ratio, colour = .data$group)) +
+    ggplot2::geom_hline(yintercept = 1, colour = figureInk[["muted"]], linewidth = 0.3, linetype = "22") +
+    (if (hasBand) {
+      ggplot2::geom_ribbon(ggplot2::aes(ymin = .data$ratioLower, ymax = .data$ratioUpper, fill = .data$group),
+        colour = NA, alpha = 0.15, show.legend = FALSE)
+    }) +
+    ggplot2::geom_line(linewidth = 0.55) +
+    ggplot2::facet_grid(. ~ database) +
+    ggplot2::scale_colour_manual(values = colours, breaks = unname(highlighted), name = NULL) +
+    ggplot2::scale_fill_manual(values = colours, guide = "none") +
+    ggplot2::scale_x_log10(breaks = breaks, labels = percent) +
+    ggplot2::scale_y_log10(breaks = ratioBreaks, labels = function(x) formatC(x, format = "fg", digits = 2)) +
+    ggplot2::coord_cartesian(xlim = xlim, ylim = ylim, expand = FALSE) +
+    ggplot2::labs(x = "Predicted risk", y = "Observed / predicted risk", tag = "B",
+      title = paste0(figureLabels$task[[curveTask]], ": calibration curves by held-out database"),
+      caption = paste("Smoothed observed risk divided by predicted risk, 1st to 99th percentile of predicted risk.",
+        "\nAbove 1: risk underestimated; below 1: overestimated. Dashed: ideal. Shaded: pointwise 95% interval.",
+        "\nLogarithmic axes.", offNote)) +
+    figureTheme() +
+    ggplot2::theme(panel.border = ggplot2::element_rect(fill = NA, colour = figureInk[["grid"]]),
+      panel.grid.major.y = ggplot2::element_line(colour = figureInk[["grid"]], linewidth = 0.3),
+      panel.spacing = ggplot2::unit(6, "pt"), plot.title = ggplot2::element_text(size = 11),
+      strip.text = ggplot2::element_text(face = "bold", hjust = 0.5),
+      axis.text.x = ggplot2::element_text(angle = 90, vjust = 0.5, hjust = 1),
+      plot.caption = ggplot2::element_text(colour = figureInk[["secondary"]], hjust = 0))
 }
 
 calibrationFigure <- function(rows) {

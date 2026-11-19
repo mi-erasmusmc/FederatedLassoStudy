@@ -512,6 +512,47 @@ calibrationFigure <- function(rows) {
       plot.caption = ggplot2::element_text(colour = figureInk[["secondary"]], hjust = 0))
 }
 
+# Figure 2 in the format of Figure 1: each combination and single-database model as its AUC difference
+# from pooled lasso, one marker per task and held-out database, with the median as a tick. The best,
+# largest and worst of the four single-database models are shown per evaluation.
+singleDatabaseFigure <- function(evaluations) {
+  .data <- ggplot2::.data
+  ev <- evaluations[evaluations$available & is.finite(evaluations$aucDifference), , drop = FALSE]
+  key <- paste(ev$task, ev$featureSet, ev$heldOutDatabase)
+  sources <- ev[ev$method == "LocalSiteLasso", , drop = FALSE]
+  sourceKey <- key[ev$method == "LocalSiteLasso"]
+  pick <- function(f) do.call(rbind, lapply(split(sources, sourceKey), function(d) d[f(d$aucDifference), , drop = FALSE]))
+  best <- pick(which.max); worst <- pick(which.min)
+  rows <- rbind(
+    cbind(ev[ev$method == "LocalAvgLasso", c("task", "featureSet", "aucDifference")], model = "Coefficient average"),
+    cbind(ev[ev$method == "LocalEnsembleLasso", c("task", "featureSet", "aucDifference")], model = "Probability ensemble"),
+    cbind(best[c("task", "featureSet", "aucDifference")], model = "Best single database"),
+    cbind(ev[ev$method == "BiggestSiteLasso", c("task", "featureSet", "aucDifference")], model = "Largest database"),
+    cbind(worst[c("task", "featureSet", "aucDifference")], model = "Worst single database"))
+  models <- c("Coefficient average", "Probability ensemble", "Best single database", "Largest database",
+    "Worst single database")
+  rows$model <- factor(rows$model, levels = rev(models))
+  rows$task <- droplevels(factor(figureLabels$task[rows$task], levels = figureLabels$task))
+  taskSlot <- match(levels(rows$task), figureLabels$task)
+  rows$featureSet <- factor(figureLabels$featureSet[rows$featureSet], levels = figureLabels$featureSet)
+  medians <- stats::aggregate(aucDifference ~ model + featureSet, rows, stats::median)
+  signed <- function(x) ifelse(x > 0, sprintf("+%.2f", x), sprintf("%.2f", x))
+  ggplot2::ggplot(rows, ggplot2::aes(x = .data$aucDifference, y = .data$model)) +
+    ggplot2::geom_vline(xintercept = 0, colour = figureInk[["muted"]], linewidth = 0.4) +
+    ggplot2::geom_point(ggplot2::aes(colour = .data$task, shape = .data$task), size = 1.8,
+      position = ggplot2::position_jitter(height = 0.18, width = 0, seed = 1)) +
+    ggplot2::geom_point(data = medians, shape = 124, size = 5, colour = figureInk[["primary"]]) +
+    ggplot2::facet_grid(. ~ featureSet) +
+    ggplot2::scale_colour_manual(values = stats::setNames(figureTaskColors[taskSlot], levels(rows$task))) +
+    ggplot2::scale_shape_manual(values = stats::setNames(figureTaskShapes[taskSlot], levels(rows$task))) +
+    ggplot2::scale_x_continuous(labels = signed) +
+    ggplot2::labs(x = "AUC difference from pooled lasso in the held-out database", y = NULL, colour = NULL,
+      shape = NULL, caption = paste("Each marker is one task and held-out database; the black tick is the median.",
+        "\nBest, largest and worst: of the four models fitted in single training databases.")) +
+    figureTheme() +
+    ggplot2::theme(plot.caption = ggplot2::element_text(colour = figureInk[["secondary"]], hjust = 0))
+}
+
 localBaselineFigure <- function(local, evaluations) {
   .data <- ggplot2::.data
   local$task <- factor(figureLabels$task[local$task], levels = figureLabels$task)

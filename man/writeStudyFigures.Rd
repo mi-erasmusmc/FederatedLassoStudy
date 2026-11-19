@@ -34,7 +34,10 @@ Flagged fits are drawn hollow;
 \item \code{localBaselines}: the AUC difference from pooled lasso of coefficient
 averaging, probability ensembling and the best, largest and worst
 single-database model, per task and held-out database, by predictor set;
-\item \code{calibration}, with \code{calibrationCurveDirectory}: (A) each workflow's
+\item \code{calibration}, with \code{calibrationCurveDirectory}: smoothed calibration
+curves of pooled lasso, DualAvg, ADAP2 and coefficient averaging in every
+task and held-out database, with phenotype predictors;
+\item \code{calibrationMeasures}, for the supplement: (A) each workflow's
 calibration-in-the-large and slope in every task and held-out database,
 and (B) the curves of pooled lasso, DualAvg and ODAL1 for bleeding after
 warfarin, both with phenotype predictors.

@@ -7,7 +7,10 @@
 #' - `localBaselines`: the AUC difference from pooled lasso of coefficient
 #'   averaging, probability ensembling and the best, largest and worst
 #'   single-database model, per task and held-out database, by predictor set;
-#' - `calibration`, with `calibrationCurveDirectory`: (A) each workflow's
+#' - `calibration`, with `calibrationCurveDirectory`: smoothed calibration
+#'   curves of pooled lasso, DualAvg, ADAP2 and coefficient averaging in every
+#'   task and held-out database, with phenotype predictors;
+#' - `calibrationMeasures`, for the supplement: (A) each workflow's
 #'   calibration-in-the-large and slope in every task and held-out database,
 #'   and (B) the curves of pooled lasso, DualAvg and ODAL1 for bleeding after
 #'   warfarin, both with phenotype predictors.
@@ -53,7 +56,9 @@ writeStudyFigures <- function(reportDirectory, outputDirectory = reportDirectory
   if (!is.null(calibrationCurveDirectory)) {
     curves <- utils::read.csv(file.path(calibrationCurveDirectory, "export", "calibrationCurves.csv"),
       stringsAsFactors = FALSE)
-    figures$calibration <- list(plot = calibrationSummaryFigure(evaluations, curves), width = 7.5, height = 10)
+    figures$calibration <- list(plot = calibrationGridFigure(curves), width = 7.5, height = 6.8)
+    # Calibration-in-the-large and slope, with the warfarin curves, for the supplement.
+    figures$calibrationMeasures <- list(plot = calibrationSummaryFigure(evaluations, curves), width = 7.5, height = 10)
   }
   if (!is.null(productionChecksDirectory)) {
     auc <- mainAnalysisChecks(utils::read.csv(file.path(productionChecksDirectory, "export", "auc.csv"),
@@ -243,6 +248,7 @@ writeCalibrationFigures <- function(calibrationCurveDirectory, outputDirectory) 
 # percentiles, and its two tails beyond them; the boundary points belong to both, so the parts join.
 # Curves without the evenly spaced grid (older exports) are all core.
 curveParts <- function(curve, keys) {
+  if (!nrow(curve)) return(cbind(curve, part = character(0)))
   parts <- lapply(split(curve, curve[keys], drop = TRUE), function(d) {
     lp <- stats::qlogis(d$predicted)
     whole <- cbind(d, part = "core", stringsAsFactors = FALSE)
@@ -442,6 +448,56 @@ calibrationRatioPlot <- function(curve, offScale, colours, highlighted, breaks, 
       panel.spacing = ggplot2::unit(6, "pt"), plot.title = ggplot2::element_text(size = 11),
       strip.text = ggplot2::element_text(face = "bold", hjust = 0.5),
       axis.text.x = ggplot2::element_text(angle = 90, vjust = 0.5, hjust = 1),
+      plot.caption = ggplot2::element_text(colour = figureInk[["secondary"]], hjust = 0))
+}
+
+# Figure 4: smoothed calibration curves of selected workflows in every task (rows) and held-out
+# database (columns), over the 1st to 99th percentile of predicted risk, with pooled lasso's
+# pointwise 95% interval.
+calibrationGridFigure <- function(curves, featureSet = "ageSexPhenotypes",
+                                  methods = c(PooledLasso = "Pooled lasso", DualAvg = "DualAvg", ADAP2 = "ADAP2",
+                                    LocalAvgLasso = "Coefficient average")) {
+  .data <- ggplot2::.data
+  curve <- curves[curves$featureSet == featureSet & curves$method %in% names(methods), , drop = FALSE]
+  curve$workflow <- factor(methods[curve$method], levels = methods)
+  curve$database <- databaseFactor(curve$heldOutDatabase)
+  curve <- curveParts(curve, c("task", "database", "workflow"))
+  curve <- curve[curve$part == "core", , drop = FALSE]
+  curve$task <- factor(figureLabels$task[curve$task], levels = figureLabels$task)
+  # The axes cover the curves below 50% risk; a curve point above it is counted in the caption.
+  shown <- curve$predicted <= 0.5 & curve$observed <= 0.5
+  hidden <- sum(!shown)
+  curve <- curve[shown, , drop = FALSE]
+  limits <- c(min(curve$predicted, curve$observed) / 1.15, max(curve$predicted, curve$observed) * 1.15)
+  colours <- stats::setNames(c(figureInk[["primary"]], figureTaskColors[seq_len(length(methods) - 1L)]), methods)
+  breaks <- c(0.001, 0.005, 0.02, 0.1, 0.5)
+  percent <- function(x) paste0(formatC(100 * x, format = "fg", digits = 2), "%")
+  reference <- curve[curve$workflow == methods[[1]], , drop = FALSE]
+  ggplot2::ggplot(curve, ggplot2::aes(x = .data$predicted, y = .data$observed, colour = .data$workflow)) +
+    ggplot2::geom_abline(colour = figureInk[["muted"]], linewidth = 0.3, linetype = "22") +
+    (if (all(c("lower", "upper") %in% names(reference))) {
+      ggplot2::geom_ribbon(data = reference, ggplot2::aes(ymin = .data$lower, ymax = .data$upper), fill = figureInk[["muted"]],
+        colour = NA, alpha = 0.25, show.legend = FALSE)
+    }) +
+    ggplot2::geom_line(ggplot2::aes(linewidth = .data$workflow)) +
+    ggplot2::facet_grid(task ~ database, switch = "y") +
+    ggplot2::scale_colour_manual(values = colours, name = NULL) +
+    ggplot2::scale_linewidth_manual(values = stats::setNames(c(0.8, rep(0.5, length(methods) - 1L)), methods),
+      guide = "none") +
+    ggplot2::scale_x_log10(breaks = breaks, labels = percent) +
+    ggplot2::scale_y_log10(breaks = breaks, labels = percent) +
+    ggplot2::coord_cartesian(xlim = limits, ylim = limits, expand = FALSE) +
+    ggplot2::labs(x = "Predicted risk", y = "Observed risk (smoothed)",
+      caption = paste0("Curves cover the 1st to 99th percentile of predicted risk in the held-out database. ",
+        "Shaded: pooled lasso's pointwise 95% interval.\nDashed: ideal calibration; below it, risk is overestimated. ",
+        "Logarithmic axes.", if (hidden) sprintf(" %d curve points above 50%% risk not shown.", hidden) else "")) +
+    figureTheme() +
+    ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 90, face = "bold"),
+      strip.text.x = ggplot2::element_text(face = "bold"),
+      panel.border = ggplot2::element_rect(fill = NA, colour = figureInk[["grid"]]),
+      panel.grid.major.y = ggplot2::element_line(colour = figureInk[["grid"]], linewidth = 0.3),
+      panel.spacing = ggplot2::unit(5, "pt"),
+      axis.text = ggplot2::element_text(size = 8),
       plot.caption = ggplot2::element_text(colour = figureInk[["secondary"]], hjust = 0))
 }
 

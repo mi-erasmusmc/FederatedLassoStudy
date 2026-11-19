@@ -66,7 +66,7 @@ writeStudyFigures <- function(reportDirectory, outputDirectory = reportDirectory
     communication <- utils::read.csv(file.path(reportDirectory, "communication.csv"), stringsAsFactors = FALSE)
     figures$fidelity <- list(plot = fidelityFigure(auc), width = 7.5, height = 4)
     figures$validity <- list(plot = validityFigure(auc), width = 7.5, height = 6.5)
-    figures$cost <- list(plot = costFigure(communication, auc), width = 7.5, height = 3.4)
+    figures$cost <- list(plot = costFigure(communication, auc), width = 7.5, height = 3.8)
     for (featureSet in intersect(names(figureLabels$featureSet), auc$featureSet)) {
       figures[[paste0("aucIntervals_", featureSet)]] <- list(plot = aucIntervalFigure(auc, featureSet),
         width = 7.5, height = 8.5)
@@ -729,7 +729,7 @@ fidelityFigure <- function(auc) {
   overlap <- ggplot2::ggplot(rows[is.finite(rows$top1Overlap), , drop = FALSE],
     ggplot2::aes(x = .data$top1Overlap, y = .data$aucDifference)) +
     points +
-    ggplot2::scale_x_continuous(labels = function(x) paste0(round(100 * x), "%")) +
+    ggplot2::scale_x_continuous(breaks = c(0.6, 0.8, 1), labels = function(x) paste0(round(100 * x), "%")) +
     ggplot2::labs(x = "Overlap with pooled lasso's top 1%\nof predicted risk", y = NULL,
       tag = "B") +
     ggplot2::theme(axis.text.y = ggplot2::element_blank(), legend.position = "none")
@@ -893,7 +893,7 @@ costFigure <- function(communication, auc) {
     ggplot2::geom_point(data = tuned, ggplot2::aes(x = .data$medianBytes), shape = 1, size = 1.8, stroke = 0.6,
       show.legend = FALSE) +
     ggplot2::geom_point(ggplot2::aes(x = .data$bytes), size = 1.8) +
-    ggplot2::scale_x_log10(breaks = 10^seq(2, 10, by = 2),
+    ggplot2::scale_x_log10(breaks = 10^c(3, 6, 9),
       labels = logLabels(c(` B` = 1, ` kB` = 1e3, ` MB` = 1e6, ` GB` = 1e9)))
   exchanges <- panel(cost, "Exchanges") +
     ggplot2::geom_segment(data = tuned, ggplot2::aes(x = .data$medianExchanges, xend = .data$exchanges,
@@ -901,21 +901,21 @@ costFigure <- function(communication, auc) {
     ggplot2::geom_point(data = tuned, ggplot2::aes(x = .data$medianExchanges), shape = 1, size = 1.8,
       stroke = 0.6) +
     ggplot2::geom_point(ggplot2::aes(x = .data$exchanges), size = 1.8) +
-    ggplot2::scale_x_log10(breaks = 10^seq(0, 6, by = 2), labels = logLabels(c(1, ` thousand` = 1e3)))
+    ggplot2::scale_x_log10(breaks = 10^c(0, 2, 4), labels = c("1", "100", "10,000"))
   interval <- function(data, title) {
     panel(data, title) +
       ggplot2::geom_segment(ggplot2::aes(x = .data$lower, xend = .data$upper, yend = .data$y), linewidth = 0.45) +
       ggplot2::geom_point(ggplot2::aes(x = .data$median), size = 1.8)
   }
   overlap <- interval(summarised("top1Overlap"), "Top 1% overlap") +
-    ggplot2::scale_x_continuous(labels = function(x) paste0(round(100 * x), "%"))
+    ggplot2::scale_x_continuous(breaks = c(0.6, 0.8, 1), labels = function(x) paste0(round(100 * x), "%"))
   difference <- interval(summarised("aucDifference"), "AUC difference") +
     ggplot2::geom_vline(xintercept = 0, colour = figureInk[["muted"]], linewidth = 0.4) +
     ggplot2::scale_x_continuous(breaks = seq(-0.1, 0.1, by = 0.01), labels = function(x) signedNumber(x, 2))
   deferredFigure(function() withCaption(alignedPlots(list(bytes, exchanges, overlap, difference)), paste0(
-    "Medians over the 15 evaluations of each predictor set; bars: interquartile range. Overlap and AUC difference ",
-    "are with pooled lasso,\nthe reference, which pools patient-level data. Data: serialized messages in both ",
-    "directions, as counted by the federated protocols or modeled for the\nlocal-model baselines (one model upload ",
-    "per database). Hollow: DualAvg without its federated penalty tuning; the other workflows tune within one ",
-    "database.")))
+    "Medians over the 15 evaluations of each predictor set; bars: interquartile range. Overlap and AUC\n",
+    "difference are relative to pooled lasso, which pools patient-level data. Data: serialized messages in both\n",
+    "directions, counted by the federated protocols or modeled for the local-model baselines (one model\n",
+    "upload per database). Hollow: DualAvg without its federated penalty tuning; the other workflows tune\n",
+    "within one database.")))
 }

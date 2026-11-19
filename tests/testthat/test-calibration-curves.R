@@ -53,6 +53,24 @@ test_that("the calibration figures draw one figure per task and predictor set", 
   expect_true(all(file.size(paths) > 0))
   plot <- calibrationFigure(curves[curves$featureSet == "ageSexPhenotypes", ])
   expect_identical(levels(plot$data$panel), c("Pooled lasso", "DualAvg"))
-  offScale <- plot$layers[[5]]$data
-  expect_identical(offScale$label, "Off scale:\n1 right")
+  text <- Filter(function(layer) inherits(layer$geom, "GeomText"), plot$layers)
+  expect_identical(text[[1]]$data$label, "Off scale:\n1 right")
+})
+
+test_that("curve tails beyond the 1st and 99th percentiles are told apart from the core", {
+  set.seed(3)
+  lp <- stats::rnorm(5000, -3, 1)
+  sorted <- sort(lp)
+  ends <- c(sorted[10], sorted[length(sorted) - 9])
+  percentiles <- stats::quantile(lp, seq(0.01, 0.99, length.out = 50), names = FALSE)
+  grid <- sort(unique(c(percentiles, seq(ends[1], ends[2], length.out = 100))))
+  curve <- data.frame(method = "DualAvg", predicted = stats::plogis(grid), observed = stats::plogis(grid))
+  parts <- curveParts(curve, "method")
+  core <- stats::qlogis(parts$predicted[parts$part == "core"])
+  expect_equal(range(core), range(percentiles), tolerance = 1e-10)
+  expect_equal(range(stats::qlogis(parts$predicted[parts$part == "low"])), c(ends[1], percentiles[1]), tolerance = 1e-10)
+  expect_equal(range(stats::qlogis(parts$predicted[parts$part == "high"])), c(percentiles[50], ends[2]), tolerance = 1e-10)
+  # Older exports, at percentiles only, are all core.
+  old <- data.frame(method = "DualAvg", predicted = stats::plogis(percentiles), observed = 0.1)
+  expect_true(all(curveParts(old, "method")$part == "core"))
 })

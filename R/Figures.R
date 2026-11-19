@@ -236,6 +236,29 @@ writeCalibrationFigures <- function(calibrationCurveDirectory, outputDirectory) 
 # Main calibration figure, phenotype predictors: the per-evaluation measures
 # show that held-out databases differ more than workflows, and the warfarin
 # curves show DualAvg against ODAL1 beside pooled lasso.
+# Calibration curves from FederatedLearning c273791 on are evaluated at the 1st-99th percentiles of
+# the linear predictor plus 100 evenly spaced values out to the 10th most extreme entry at each end.
+# Splits each curve (one per combination of `keys`) into its core, between the 1st and 99th
+# percentiles, and its two tails beyond them; the boundary points belong to both, so the parts join.
+# Curves without the evenly spaced grid (older exports) are all core.
+curveParts <- function(curve, keys) {
+  parts <- lapply(split(curve, curve[keys], drop = TRUE), function(d) {
+    lp <- stats::qlogis(d$predicted)
+    whole <- cbind(d, part = "core", stringsAsFactors = FALSE)
+    if (nrow(d) <= 60L || any(!is.finite(lp))) return(whole)
+    grid <- seq(min(lp), max(lp), length.out = 100L)
+    onGrid <- vapply(lp, function(v) any(abs(v - grid) <= 1e-7 * max(1, abs(v))), logical(1))
+    if (sum(!onGrid) < 2L) return(whole)
+    ends <- range(lp[!onGrid])
+    rbind(cbind(d[lp >= ends[[1]] & lp <= ends[[2]], , drop = FALSE], part = "core", stringsAsFactors = FALSE),
+      cbind(d[lp <= ends[[1]], , drop = FALSE], part = "low", stringsAsFactors = FALSE),
+      cbind(d[lp >= ends[[2]], , drop = FALSE], part = "high", stringsAsFactors = FALSE))
+  })
+  out <- do.call(rbind, parts)
+  rownames(out) <- NULL
+  out
+}
+
 calibrationSummaryFigure <- function(evaluations, curves, featureSet = "ageSexPhenotypes",
                                      curveTask = "BleedWarfarin") {
   .data <- ggplot2::.data
@@ -267,9 +290,16 @@ calibrationSummaryFigure <- function(evaluations, curves, featureSet = "ageSexPh
   low <- mapply(function(m, v) v < axisLimits[[m]][[1]], as.character(long$measure), long$value)
   high <- mapply(function(m, v) v > axisLimits[[m]][[2]], as.character(long$measure), long$value)
   beyond <- long[low | high, , drop = FALSE]
+  # One entry per fit, naming each of its measures beyond the axis.
+  beyondFits <- unique(beyond[c("group", "task", "database")])
   beyondNote <- if (nrow(beyond)) paste0("\nArrowheads: beyond the axis (",
-    paste(sprintf("%s, %s, %s: %s %.2f", beyond$group, beyond$task, beyond$database,
-      tolower(as.character(beyond$measure)), beyond$value), collapse = "; "), ").") else ""
+    paste(vapply(seq_len(nrow(beyondFits)), function(i) {
+      f <- beyond[beyond$group == beyondFits$group[[i]] & beyond$task == beyondFits$task[[i]] &
+        beyond$database == beyondFits$database[[i]], , drop = FALSE]
+      sprintf("%s, %s, %s: %s", f$group[[1]], tolower(as.character(f$task[[1]])), f$database[[1]],
+        paste(sprintf("%s %.2f", sub("calibration slope", "slope", tolower(as.character(f$measure))), f$value),
+          collapse = ", "))
+    }, character(1)), collapse = "; "), ").") else ""
   long$value[low] <- vapply(as.character(long$measure[low]), function(m) axisLimits[[m]][[1]], numeric(1))
   long$value[high] <- vapply(as.character(long$measure[high]), function(m) axisLimits[[m]][[2]], numeric(1))
   long$shape[low] <- "beyond low"
@@ -309,6 +339,10 @@ calibrationSummaryFigure <- function(evaluations, curves, featureSet = "ageSexPh
     curves$method %in% names(highlighted), , drop = FALSE]
   curve$group <- groupOf(curve$method)
   curve$database <- databaseFactor(curve$heldOutDatabase)
+  # Only the 1st to 99th percentile is drawn: beyond it the smoothed curves rest on few entries and
+  # their intervals understate the uncertainty (the per-task figures show the tails dotted).
+  curve <- curveParts(curve, c("database", "group"))
+  curve <- curve[curve$part == "core", , drop = FALSE]
   # The axes cover every curve point below 50% risk; points above are noted.
   shown <- curve$predicted <= 0.5 & curve$observed <= 0.5
   limits <- c(min(curve$predicted, curve$observed) / 1.15,
@@ -316,7 +350,7 @@ calibrationSummaryFigure <- function(evaluations, curves, featureSet = "ageSexPh
   outside <- !shown
   offScale <- stats::aggregate(list(points = outside), curve[c("database", "group")], sum)
   offScale <- offScale[offScale$points > 0, , drop = FALSE]
-  offScale$label <- sprintf("%s: %d curve %s\nat %s predicted risk", offScale$group, offScale$points,
+  offScale$label <- sprintf("%s: %d curve %s\nat %s\npredicted risk", offScale$group, offScale$points,
     ifelse(offScale$points == 1, "point", "points"),
     vapply(seq_len(nrow(offScale)), function(i) {
       at <- curve$predicted[outside & curve$database == offScale$database[[i]] & curve$group == offScale$group[[i]]]
@@ -343,7 +377,7 @@ calibrationSummaryFigure <- function(evaluations, curves, featureSet = "ageSexPh
     ggplot2::coord_cartesian(xlim = limits, ylim = limits, expand = FALSE) +
     ggplot2::labs(x = "Predicted risk", y = "Observed risk (smoothed)", tag = "B",
       title = paste0(figureLabels$task[[curveTask]], ": calibration curves by held-out database"),
-      caption = paste("Curves cover the predicted risks in the held-out database except the most extreme entries.",
+      caption = paste("Curves cover the 1st to 99th percentile of predicted risk in the held-out database.",
         "Shaded: pointwise 95% interval.\nDashed: ideal calibration. Logarithmic axes.")) +
     figureTheme() +
     ggplot2::theme(panel.border = ggplot2::element_rect(fill = NA, colour = figureInk[["grid"]]),
@@ -386,11 +420,19 @@ calibrationFigure <- function(rows) {
   percent <- function(x) paste0(formatC(100 * x, format = "fg", digits = 2), "%")
   # Pooled lasso is drawn last and thinner, so it stays visible where a
   # workflow's curve lies on top of it.
-  ggplot2::ggplot(rows, ggplot2::aes(x = .data$predicted, y = .data$observed)) +
+  rows <- curveParts(rows, c("panel", "database", "series"))
+  pooled <- curveParts(pooled, c("panel", "database"))
+  tail <- function(d) d[d$part != "core", , drop = FALSE]
+  ggplot2::ggplot(rows[rows$part == "core", , drop = FALSE], ggplot2::aes(x = .data$predicted, y = .data$observed)) +
     ggplot2::geom_abline(colour = figureInk[["muted"]], linewidth = 0.3, linetype = "22") +
     ggplot2::geom_ribbon(ggplot2::aes(ymin = .data$lower, ymax = .data$upper, fill = .data$fill), alpha = 0.18) +
     ggplot2::geom_line(ggplot2::aes(colour = .data$series), linewidth = 0.8) +
-    ggplot2::geom_line(data = pooled, ggplot2::aes(colour = .data$series), linewidth = 0.3) +
+    ggplot2::geom_line(data = tail(rows), ggplot2::aes(colour = .data$series, group = interaction(.data$series, .data$part)),
+      linewidth = 0.6, linetype = "11") +
+    ggplot2::geom_line(data = pooled[pooled$part == "core", , drop = FALSE], ggplot2::aes(colour = .data$series),
+      linewidth = 0.3) +
+    ggplot2::geom_line(data = tail(pooled), ggplot2::aes(colour = .data$series, group = .data$part), linewidth = 0.3,
+      linetype = "11") +
     ggplot2::geom_text(data = offScale, ggplot2::aes(label = .data$label), x = -Inf, y = Inf,
       hjust = -0.05, vjust = 1.4, size = 2.6, colour = figureInk[["secondary"]], inherit.aes = FALSE) +
     ggplot2::facet_grid(database ~ panel, switch = "y") +
@@ -403,8 +445,8 @@ calibrationFigure <- function(rows) {
     ggplot2::coord_cartesian(xlim = limits, ylim = limits, expand = FALSE) +
     ggplot2::labs(x = "Predicted risk", y = "Observed risk (smoothed)",
       title = paste0(figureLabels$task[[rows$task[[1]]]], ", ", tolower(figureLabels$featureSet[[rows$featureSet[[1]]]])),
-      caption = paste("Each curve covers the predicted risks in the held-out database except the most extreme",
-        "entries, with its pointwise 95% interval. Dashed: ideal calibration. Logarithmic axes.")) +
+      caption = paste("Solid: 1st to 99th percentile of predicted risk, with pointwise 95% interval. Dotted: the",
+        "remaining entries except the 10 most extreme at each end. Dashed: ideal calibration. Logarithmic axes.")) +
     figureTheme() +
     ggplot2::theme(text = ggplot2::element_text(size = 9, colour = figureInk[["primary"]]),
       strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 90),

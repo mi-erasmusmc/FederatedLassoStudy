@@ -56,7 +56,7 @@ writeStudyFigures <- function(reportDirectory, outputDirectory = reportDirectory
   if (!is.null(calibrationCurveDirectory)) {
     curves <- utils::read.csv(file.path(calibrationCurveDirectory, "export", "calibrationCurves.csv"),
       stringsAsFactors = FALSE)
-    figures$calibration <- list(plot = calibrationGridFigure(curves), width = 7.5, height = 6.8)
+    figures$calibration <- list(plot = calibrationGridFigure(curves), width = 7.5, height = 6.4)
     # Calibration-in-the-large and slope, with the warfarin curves, for the supplement.
     figures$calibrationMeasures <- list(plot = calibrationSummaryFigure(evaluations, curves), width = 7.5, height = 10)
   }
@@ -468,37 +468,56 @@ calibrationGridFigure <- function(curves, featureSet = "ageSexPhenotypes",
   shown <- curve$predicted <= 0.5 & curve$observed <= 0.5
   hidden <- sum(!shown)
   curve <- curve[shown, , drop = FALSE]
-  limits <- c(min(curve$predicted, curve$observed) / 1.15, max(curve$predicted, curve$observed) * 1.15)
   colours <- stats::setNames(c(figureInk[["primary"]], figureTaskColors[seq_len(length(methods) - 1L)]), methods)
-  breaks <- c(0.001, 0.005, 0.02, 0.1, 0.5)
   percent <- function(x) paste0(formatC(100 * x, format = "fg", digits = 2), "%")
-  reference <- curve[curve$workflow == methods[[1]], , drop = FALSE]
-  ggplot2::ggplot(curve, ggplot2::aes(x = .data$predicted, y = .data$observed, colour = .data$workflow)) +
-    ggplot2::geom_abline(colour = figureInk[["muted"]], linewidth = 0.3, linetype = "22") +
-    (if (all(c("lower", "upper") %in% names(reference))) {
-      ggplot2::geom_ribbon(data = reference, ggplot2::aes(ymin = .data$lower, ymax = .data$upper), fill = figureInk[["muted"]],
-        colour = NA, alpha = 0.25, show.legend = FALSE)
-    }) +
-    ggplot2::geom_line(ggplot2::aes(linewidth = .data$workflow)) +
-    ggplot2::facet_grid(task ~ database, switch = "y") +
-    ggplot2::scale_colour_manual(values = colours, name = NULL) +
-    ggplot2::scale_linewidth_manual(values = stats::setNames(c(0.8, rep(0.5, length(methods) - 1L)), methods),
-      guide = "none") +
-    ggplot2::scale_x_log10(breaks = breaks, labels = percent) +
-    ggplot2::scale_y_log10(breaks = breaks, labels = percent) +
-    ggplot2::coord_cartesian(xlim = limits, ylim = limits, expand = FALSE) +
-    ggplot2::labs(x = "Predicted risk", y = "Observed risk (smoothed)",
-      caption = paste0("Curves cover the 1st to 99th percentile of predicted risk in the held-out database. ",
-        "Shaded: pooled lasso's pointwise 95% interval.\nDashed: ideal calibration; below it, risk is overestimated. ",
-        "Logarithmic axes.", if (hidden) sprintf(" %d curve points above 50%% risk not shown.", hidden) else "")) +
-    figureTheme() +
-    ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 90, face = "bold"),
-      strip.text.x = ggplot2::element_text(face = "bold"),
-      panel.border = ggplot2::element_rect(fill = NA, colour = figureInk[["grid"]]),
-      panel.grid.major.y = ggplot2::element_line(colour = figureInk[["grid"]], linewidth = 0.3),
-      panel.spacing = ggplot2::unit(5, "pt"),
-      axis.text = ggplot2::element_text(size = 8),
-      plot.caption = ggplot2::element_text(colour = figureInk[["secondary"]], hjust = 0))
+  tasks <- levels(droplevels(curve$task))
+  caption <- paste0("Curves cover the 1st to 99th percentile of predicted risk in the held-out database. ",
+    "\nShaded: pooled lasso's pointwise 95% interval. Dashed: ideal calibration; below it, risk is overestimated.",
+    "\nLogarithmic axes; each row has its own range.",
+    if (hidden) sprintf(" %d curve points above 50%% risk not shown.", hidden) else "")
+  # One plot per task, each with axes fitted to that task's curves, stacked with their panels aligned.
+  rowPlot <- function(task, first, last) {
+    rows <- curve[curve$task == task, , drop = FALSE]
+    limits <- c(min(rows$predicted, rows$observed) / 1.15, max(rows$predicted, rows$observed) * 1.15)
+    breaks <- c(0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5)
+    # Keep labels off the panel edges, where they would run into the next panel's.
+    span <- diff(log(limits))
+    breaks <- breaks[log(breaks) > log(limits[[1]]) + 0.08 * span & log(breaks) < log(limits[[2]]) - 0.08 * span]
+    if (length(breaks) > 4L) breaks <- breaks[seq(1L, length(breaks), by = 2L)]
+    reference <- rows[rows$workflow == methods[[1]], , drop = FALSE]
+    ggplot2::ggplot(rows, ggplot2::aes(x = .data$predicted, y = .data$observed, colour = .data$workflow)) +
+      ggplot2::geom_abline(colour = figureInk[["muted"]], linewidth = 0.3, linetype = "22") +
+      (if (all(c("lower", "upper") %in% names(reference))) {
+        ggplot2::geom_ribbon(data = reference, ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
+          fill = figureInk[["muted"]], colour = NA, alpha = 0.25, show.legend = FALSE)
+      }) +
+      ggplot2::geom_line(ggplot2::aes(linewidth = .data$workflow)) +
+      ggplot2::facet_grid(task ~ database, switch = "y") +
+      ggplot2::scale_colour_manual(values = colours, name = NULL, drop = FALSE) +
+      ggplot2::scale_linewidth_manual(values = stats::setNames(c(0.8, rep(0.5, length(methods) - 1L)), methods),
+        guide = "none") +
+      ggplot2::scale_x_log10(breaks = breaks, labels = percent) +
+      ggplot2::scale_y_log10(breaks = breaks, labels = percent) +
+      ggplot2::coord_cartesian(xlim = limits, ylim = limits, expand = FALSE) +
+      ggplot2::labs(x = if (last) "Predicted risk" else NULL, y = NULL, caption = if (last) caption else NULL) +
+      figureTheme() +
+      ggplot2::theme(legend.position = if (first) "top" else "none",
+        legend.margin = ggplot2::margin(0, 0, 0, 0), legend.box.spacing = ggplot2::unit(2, "pt"),
+        strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 90, face = "bold"),
+        strip.text.x = if (first) ggplot2::element_text(face = "bold") else ggplot2::element_blank(),
+        panel.border = ggplot2::element_rect(fill = NA, colour = figureInk[["grid"]]),
+        panel.grid.major.y = ggplot2::element_line(colour = figureInk[["grid"]], linewidth = 0.3),
+        panel.spacing = ggplot2::unit(8, "pt"),
+        axis.text = ggplot2::element_text(size = 8),
+        plot.margin = ggplot2::margin(if (first) 4 else 1, 4, if (last) 4 else 1, 18),
+        plot.caption = ggplot2::element_text(colour = figureInk[["secondary"]], hjust = 0))
+  }
+  plots <- lapply(seq_along(tasks), function(i) rowPlot(tasks[[i]], i == 1L, i == length(tasks)))
+  deferredFigure(function() {
+    stacked <- do.call(rbind, c(lapply(plots, ggplot2::ggplotGrob), list(size = "max")))
+    grid::grobTree(stacked, grid::textGrob("Observed risk (smoothed)", x = grid::unit(5, "pt"), rot = 90,
+      gp = grid::gpar(fontsize = 11, col = figureInk[["primary"]])))
+  })
 }
 
 calibrationFigure <- function(rows) {

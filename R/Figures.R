@@ -564,7 +564,9 @@ calibrationFigure <- function(rows) {
       linetype = "11") +
     ggplot2::geom_text(data = offScale, ggplot2::aes(label = .data$label), x = -Inf, y = Inf,
       hjust = -0.05, vjust = 1.4, size = 2.6, colour = figureInk[["secondary"]], inherit.aes = FALSE) +
-    ggplot2::facet_grid(database ~ panel, switch = "y") +
+    # Long workflow names wrap onto two lines rather than run past their column.
+    ggplot2::facet_grid(database ~ panel, switch = "y",
+      labeller = ggplot2::labeller(panel = ggplot2::label_wrap_gen(width = 12))) +
     ggplot2::scale_colour_manual(values = c(Workflow = figureTaskColors[[1]], `Pooled lasso` = figureInk[["primary"]]),
       breaks = c("Workflow", "Pooled lasso")) +
     ggplot2::scale_fill_manual(values = c(Workflow = figureTaskColors[[1]], `Pooled lasso` = figureInk[["muted"]]),
@@ -828,8 +830,8 @@ aucIntervalFigure <- function(auc, featureSet, limits = c(-0.11, 0.085)) {
     ggplot2::coord_cartesian(xlim = limits) +
     ggplot2::labs(x = "AUC difference from pooled lasso in the held-out database, with 95% interval", y = NULL,
       title = figureLabels$featureSet[[featureSet]],
-      caption = paste0("Paired DeLong intervals. Rows are held-out databases, grouped by task. Hollow: flagged fit. ",
-        "Arrow: estimate beyond the axis, with its value.\nA missing row is a fit that failed.")) +
+      caption = paste0("Paired DeLong intervals. Rows are held-out databases, grouped by task. Hollow: flagged fit.\n",
+        "Arrow: estimate beyond the axis, with its value. A missing row is a fit that failed.")) +
     figureTheme() +
     ggplot2::theme(panel.border = ggplot2::element_rect(fill = NA, colour = figureInk[["grid"]]),
       axis.text.y = ggplot2::element_text(size = 8), plot.title = ggplot2::element_text(face = "bold"),

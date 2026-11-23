@@ -877,7 +877,9 @@ costFigure <- function(communication, auc) {
       ggplot2::theme(plot.title = ggplot2::element_text(size = 10, face = "bold"),
         panel.grid.major.y = ggplot2::element_line(colour = figureInk[["grid"]], linewidth = 0.3),
         axis.text.y = if (first) ggplot2::element_text(colour = figureInk[["secondary"]]) else ggplot2::element_blank(),
-        legend.position = if (first) "top" else "none", plot.margin = ggplot2::margin(5, 8, 5, 2))
+        # A frame around each panel shows that the four have their own axes.
+        panel.border = ggplot2::element_rect(fill = NA, colour = figureInk[["muted"]], linewidth = 0.4),
+        legend.position = if (first) "top" else "none", plot.margin = ggplot2::margin(5, 10, 5, 4))
   }
   logLabels <- function(units) function(x) {
     out <- character(length(x))

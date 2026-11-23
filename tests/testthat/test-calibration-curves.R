@@ -54,7 +54,7 @@ test_that("the calibration figures draw one figure per task and predictor set", 
   plot <- calibrationFigure(curves[curves$featureSet == "ageSexPhenotypes", ])
   expect_identical(levels(plot$data$panel), c("Pooled lasso", "DualAvg"))
   text <- Filter(function(layer) inherits(layer$geom, "GeomText"), plot$layers)
-  expect_identical(text[[1]]$data$label, "Off scale:\n1 right")
+  expect_identical(text[[1]]$data$label, "Beyond the axes:\n1 point right")
 })
 
 test_that("curve tails beyond the 1st and 99th percentiles are told apart from the core", {

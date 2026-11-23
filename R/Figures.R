@@ -533,6 +533,12 @@ calibrationFigure <- function(rows) {
   pooled$series <- "Pooled lasso"
   rows$series[rows$method == "PooledLasso"] <- "Pooled lasso"
   rows$fill <- rows$series
+  # Only the 1st to 99th percentile of predicted risk is drawn, as in Figure 4: beyond it a few
+  # hundred entries are spread over a wide range of risk and the spline is poorly determined.
+  rows <- curveParts(rows, c("panel", "database", "series"))
+  rows <- rows[rows$part == "core", , drop = FALSE]
+  pooled <- curveParts(pooled, c("panel", "database"))
+  pooled <- pooled[pooled$part == "core", , drop = FALSE]
   # Axes cover nearly all curve points; the rest are counted in their panel,
   # by the side of the plotting area they lie beyond.
   range <- stats::quantile(c(rows$predicted, rows$observed), c(0.005, 0.995), names = FALSE)
@@ -543,25 +549,18 @@ calibrationFigure <- function(rows) {
   offScale <- offScale[rowSums(offScale[names(sides)]) > 0, , drop = FALSE]
   offScale$label <- vapply(seq_len(nrow(offScale)), function(i) {
     counts <- unlist(offScale[i, names(sides)])
-    paste0("Off scale:\n", paste(counts[counts > 0], names(counts)[counts > 0], collapse = ", "))
+    paste0("Beyond the axes:\n", paste(counts[counts > 0], ifelse(counts[counts > 0] == 1, "point", "points"),
+      names(counts)[counts > 0], collapse = ", "))
   }, character(1))
   breaks <- c(0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5)
   percent <- function(x) paste0(formatC(100 * x, format = "fg", digits = 2), "%")
   # Pooled lasso is drawn last and thinner, so it stays visible where a
   # workflow's curve lies on top of it.
-  rows <- curveParts(rows, c("panel", "database", "series"))
-  pooled <- curveParts(pooled, c("panel", "database"))
-  tail <- function(d) d[d$part != "core", , drop = FALSE]
-  ggplot2::ggplot(rows[rows$part == "core", , drop = FALSE], ggplot2::aes(x = .data$predicted, y = .data$observed)) +
+  ggplot2::ggplot(rows, ggplot2::aes(x = .data$predicted, y = .data$observed)) +
     ggplot2::geom_abline(colour = figureInk[["muted"]], linewidth = 0.3, linetype = "22") +
     ggplot2::geom_ribbon(ggplot2::aes(ymin = .data$lower, ymax = .data$upper, fill = .data$fill), alpha = 0.18) +
     ggplot2::geom_line(ggplot2::aes(colour = .data$series), linewidth = 0.8) +
-    ggplot2::geom_line(data = tail(rows), ggplot2::aes(colour = .data$series, group = interaction(.data$series, .data$part)),
-      linewidth = 0.6, linetype = "11") +
-    ggplot2::geom_line(data = pooled[pooled$part == "core", , drop = FALSE], ggplot2::aes(colour = .data$series),
-      linewidth = 0.3) +
-    ggplot2::geom_line(data = tail(pooled), ggplot2::aes(colour = .data$series, group = .data$part), linewidth = 0.3,
-      linetype = "11") +
+    ggplot2::geom_line(data = pooled, ggplot2::aes(colour = .data$series), linewidth = 0.3) +
     ggplot2::geom_text(data = offScale, ggplot2::aes(label = .data$label), x = -Inf, y = Inf,
       hjust = -0.05, vjust = 1.4, size = 2.6, colour = figureInk[["secondary"]], inherit.aes = FALSE) +
     # Long workflow names wrap onto two lines rather than run past their column.
@@ -576,8 +575,8 @@ calibrationFigure <- function(rows) {
     ggplot2::coord_cartesian(xlim = limits, ylim = limits, expand = FALSE) +
     ggplot2::labs(x = "Predicted risk", y = "Observed risk (smoothed)",
       title = paste0(figureLabels$task[[rows$task[[1]]]], ", ", tolower(figureLabels$featureSet[[rows$featureSet[[1]]]])),
-      caption = paste("Solid: 1st to 99th percentile of predicted risk, with pointwise 95% interval. Dotted: the",
-        "remaining entries except the 10 most extreme at each end. Dashed: ideal calibration. Logarithmic axes.")) +
+      caption = paste("Curves cover the 1st to 99th percentile of predicted risk, with pointwise 95% interval.",
+        "Dashed: ideal calibration. Logarithmic axes. Curve points beyond the axes are counted in their panel.")) +
     figureTheme() +
     ggplot2::theme(text = ggplot2::element_text(size = 9, colour = figureInk[["primary"]]),
       strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 90),

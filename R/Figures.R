@@ -98,7 +98,7 @@ figureLabels <- list(
   method = c(DualAvg = "DualAvg", ODAL2 = "ODAL2", ADAP2 = "ADAP2", ODAL1 = "ODAL1", ADAP1 = "ADAP1",
     LocalAvgLasso = "Coefficient average", LocalEnsembleLasso = "Probability ensemble",
     BiggestSiteLasso = "Largest database"),
-  database = c(OPTUMEHR = "Optum EHR"),
+  database = c(OPTUMEHR = "Optum\u00ae EHR"),
   target = "Target-database lasso"
 )
 
@@ -196,11 +196,9 @@ discriminationFigure <- function(evaluations) {
     ggplot2::scale_shape_manual(values = shapes, guide = "none") +
     ggplot2::scale_x_continuous(labels = signed) +
     ggplot2::guides(colour = ggplot2::guide_legend(override.aes = list(shape = figureTaskShapes[taskSlot], size = 2.2))) +
-    ggplot2::labs(x = "AUC difference from pooled lasso in the held-out database", y = NULL,
-      caption = "Each marker is one task and held-out database; the black tick is the median. Hollow: flagged fit.") +
+    ggplot2::labs(x = "AUC difference from pooled lasso in the held-out database", y = NULL) +
     figureTheme() +
-    ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 90),
-      plot.caption = ggplot2::element_text(colour = figureInk[["secondary"]], hjust = 0))
+    ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 90))
 }
 
 #' Calibration curve figures
@@ -271,7 +269,7 @@ calibrationSummaryFigure <- function(evaluations, curves, featureSet = "ageSexPh
   curveScale <- match.arg(curveScale)
   .data <- ggplot2::.data
   highlighted <- c(PooledLasso = "Pooled lasso", DualAvg = "DualAvg", ODAL1 = "ODAL1")
-  background <- c(federated = "Other federated workflows", local = "Local-model baselines")
+  background <- c(federated = "Other federated pipelines", local = "Local-model baselines")
   groups <- c(highlighted, background)
   colours <- stats::setNames(c(figureInk[["primary"]], figureTaskColors[1:2], rep(figureInk[["muted"]], 2)), groups)
   localMethods <- c("LocalAvgLasso", "LocalEnsembleLasso", "BiggestSiteLasso")
@@ -334,14 +332,9 @@ calibrationSummaryFigure <- function(evaluations, curves, featureSet = "ageSexPh
     ggplot2::scale_shape_manual(values = shapeValues, guide = "none") +
     ggplot2::guides(colour = ggplot2::guide_legend(nrow = 2,
       override.aes = list(shape = c(3, 16, 17, 15, 4), size = 2.2))) +
-    ggplot2::labs(x = NULL, y = NULL, tag = "A",
-      caption = paste0("Held-out database per row. Ideal: 0 for calibration-in-the-large, 1 for the slope.\n",
-        "Negative calibration-in-the-large means predicted risk above observed. Hollow: flagged fit.\n",
-        "Other federated workflows: ODAL2, ADAP2, ADAP1.\n",
-        "Local-model baselines: coefficient average, probability ensemble, largest database.", beyondNote)) +
+    ggplot2::labs(x = NULL, y = NULL, tag = "A") +
     figureTheme() +
-    ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 90),
-      plot.caption = ggplot2::element_text(colour = figureInk[["secondary"]], hjust = 0))
+    ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 90))
 
   curve <- curves[curves$featureSet == featureSet & curves$task == curveTask &
     curves$method %in% names(highlighted), , drop = FALSE]
@@ -391,16 +384,13 @@ calibrationSummaryFigure <- function(evaluations, curves, featureSet = "ageSexPh
     ggplot2::scale_y_log10(breaks = breaks, labels = percent) +
     ggplot2::coord_cartesian(xlim = limits, ylim = limits, expand = FALSE) +
     ggplot2::labs(x = "Predicted risk", y = "Observed risk (smoothed)", tag = "B",
-      title = paste0(figureLabels$task[[curveTask]], ": calibration curves by held-out database"),
-      caption = paste("Curves cover the 1st to 99th percentile of predicted risk in the held-out database.",
-        "Shaded: pointwise 95% interval.\nDashed: ideal calibration. Logarithmic axes.")) +
+      title = paste0(figureLabels$task[[curveTask]], ": calibration curves by held-out database")) +
     figureTheme() +
     ggplot2::theme(panel.border = ggplot2::element_rect(fill = NA, colour = figureInk[["grid"]]),
       panel.grid.major.y = ggplot2::element_line(colour = figureInk[["grid"]], linewidth = 0.3),
       panel.spacing = ggplot2::unit(6, "pt"), plot.title = ggplot2::element_text(size = 11),
       strip.text = ggplot2::element_text(face = "bold", hjust = 0.5),
-      axis.text.x = ggplot2::element_text(angle = 90, vjust = 0.5, hjust = 1),
-      plot.caption = ggplot2::element_text(colour = figureInk[["secondary"]], hjust = 0))
+      axis.text.x = ggplot2::element_text(angle = 90, vjust = 0.5, hjust = 1))
   deferredFigure(function() grid::grobTree(
     grid::grobTree(ggplot2::ggplotGrob(measuresPlot), vp = grid::viewport(y = 1, height = 0.68, just = "top")),
     grid::grobTree(ggplot2::ggplotGrob(curvePlot), vp = grid::viewport(y = 0, height = 0.32, just = "bottom"))))
@@ -499,7 +489,7 @@ calibrationGridFigure <- function(curves, featureSet = "ageSexPhenotypes",
       ggplot2::scale_x_log10(breaks = breaks, labels = percent) +
       ggplot2::scale_y_log10(breaks = breaks, labels = percent) +
       ggplot2::coord_cartesian(xlim = limits, ylim = limits, expand = FALSE) +
-      ggplot2::labs(x = if (last) "Predicted risk" else NULL, y = NULL, caption = if (last) caption else NULL) +
+      ggplot2::labs(x = if (last) "Predicted risk" else NULL, y = NULL) +
       figureTheme() +
       ggplot2::theme(legend.position = if (first) "top" else "none",
         legend.margin = ggplot2::margin(0, 0, 0, 0), legend.box.spacing = ggplot2::unit(2, "pt"),
@@ -623,10 +613,8 @@ singleDatabaseFigure <- function(evaluations) {
     ggplot2::scale_shape_manual(values = stats::setNames(figureTaskShapes[taskSlot], levels(rows$task))) +
     ggplot2::scale_x_continuous(labels = signed) +
     ggplot2::labs(x = "AUC difference from pooled lasso in the held-out database", y = NULL, colour = NULL,
-      shape = NULL, caption = paste("Each marker is one task and held-out database; the black tick is the median.",
-        "\nBest, largest and worst: of the four models fitted in single training databases.")) +
-    figureTheme() +
-    ggplot2::theme(plot.caption = ggplot2::element_text(colour = figureInk[["secondary"]], hjust = 0))
+      shape = NULL) +
+    figureTheme()
 }
 
 localBaselineFigure <- function(local, evaluations) {
@@ -734,10 +722,7 @@ fidelityFigure <- function(auc) {
     ggplot2::labs(x = "Overlap with pooled lasso's top 1%\nof predicted risk", y = NULL,
       tag = "B") +
     ggplot2::theme(axis.text.y = ggplot2::element_blank(), legend.position = "none")
-  deferredFigure(function() withCaption(alignedPlots(list(closeness, overlap)), paste0(
-    "Each marker is one workflow in one task, held-out database and predictor set; hollow: flagged fit.\n",
-    "Black lines (A): median difference of the unflagged fits with correlation up to 0.90, 0.95, 0.98, 0.995 ",
-    "and above.\nThe axis in A is logarithmic in 1 minus the correlation.")))
+  deferredFigure(function() alignedPlots(list(closeness, overlap)))
 }
 
 # Case mix against validity: pooled lasso's model-based AUC (what its risks
@@ -773,15 +758,10 @@ validityFigure <- function(auc) {
     ggplot2::scale_colour_manual(values = stats::setNames(c(figureTaskColors[[1]], figureInk[["primary"]],
       figureTaskColors[[2]]), models)) +
     ggplot2::scale_shape_manual(values = stats::setNames(c(1, 3, 17), models)) +
-    ggplot2::labs(x = "AUC in the held-out database", y = NULL,
-      caption = paste0("Expected: the AUC pooled lasso would reach if its predicted risks were the true risks\n",
-        "in the held-out database (model-based AUC), which depends on case mix only.\n",
-        "Grey line: from expected to observed. Target-database lasso: developed in the held-out\n",
-        "database by five-fold cross-validation on the predictors kept by the common filter, scored out of fold.")) +
+    ggplot2::labs(x = "AUC in the held-out database", y = NULL) +
     ggplot2::guides(colour = ggplot2::guide_legend(nrow = 2), shape = ggplot2::guide_legend(nrow = 2)) +
     figureTheme() +
-    ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 0, hjust = 0),
-      plot.caption = ggplot2::element_text(colour = figureInk[["secondary"]], hjust = 0))
+    ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 0, hjust = 0))
 }
 
 # Paired AUC differences from pooled lasso with their DeLong 95% intervals,
@@ -827,14 +807,10 @@ aucIntervalFigure <- function(auc, featureSet, limits = c(-0.11, 0.085)) {
     ggplot2::guides(colour = ggplot2::guide_legend(override.aes = list(shape = figureTaskShapes, size = 2.2,
       linetype = 0))) +
     ggplot2::coord_cartesian(xlim = limits) +
-    ggplot2::labs(x = "AUC difference from pooled lasso in the held-out database, with 95% interval", y = NULL,
-      title = figureLabels$featureSet[[featureSet]],
-      caption = paste0("Paired DeLong intervals. Rows are held-out databases, grouped by task. Hollow: flagged fit.\n",
-        "Arrow: estimate beyond the axis, with its value. A missing row is a fit that failed.")) +
+    ggplot2::labs(x = "AUC difference from pooled lasso in the held-out database, with 95% CI", y = NULL) +
     figureTheme() +
     ggplot2::theme(panel.border = ggplot2::element_rect(fill = NA, colour = figureInk[["grid"]]),
-      axis.text.y = ggplot2::element_text(size = 8), plot.title = ggplot2::element_text(face = "bold"),
-      plot.caption = ggplot2::element_text(colour = figureInk[["secondary"]], hjust = 0))
+      axis.text.y = ggplot2::element_text(size = 8))
 }
 
 # Communication cost against agreement and performance, one row per workflow.
@@ -915,10 +891,220 @@ costFigure <- function(communication, auc) {
   difference <- interval(summarised("aucDifference"), "AUC difference") +
     ggplot2::geom_vline(xintercept = 0, colour = figureInk[["muted"]], linewidth = 0.4) +
     ggplot2::scale_x_continuous(breaks = seq(-0.1, 0.1, by = 0.01), labels = function(x) signedNumber(x, 2))
-  deferredFigure(function() withCaption(alignedPlots(list(bytes, exchanges, overlap, difference)), paste0(
-    "Medians over the 15 evaluations of each predictor set; bars: interquartile range. Overlap and AUC\n",
-    "difference are relative to pooled lasso, which pools patient-level data. Data: serialized messages in both\n",
-    "directions, counted by the federated protocols or modeled for the local-model baselines (one model\n",
-    "upload per database). Hollow: DualAvg without its federated penalty tuning; the other workflows tune\n",
-    "within one database.")))
+  deferredFigure(function() alignedPlots(list(bytes, exchanges, overlap, difference)))
+}
+
+# Stacks plots vertically with their panel left/right edges aligned.
+stackedPlots <- function(plots, heights = NULL) {
+  grobs <- lapply(plots, ggplot2::ggplotGrob)
+  widths <- do.call(grid::unit.pmax, lapply(grobs, function(g) g$widths))
+  for (i in seq_along(grobs)) grobs[[i]]$widths <- widths
+  if (is.null(heights)) heights <- rep(1, length(grobs))
+  gt <- gtable::gtable(widths = grid::unit(1, "npc"), heights = grid::unit(heights, "null"))
+  for (i in seq_along(grobs)) {
+    gt <- gtable::gtable_add_grob(gt, grobs[[i]], t = i, l = 1)
+  }
+  gt
+}
+
+#' Small-site dose-response figure
+#'
+#' Draws a three-panel figure across expected outcomes per training site
+#' (10, 30, 50, 100, 250, 500, 1,000, with whole databases offset on the right):
+#' (A) held-out AUC difference from pooled lasso, (B) logistic calibration slope
+#' on a log scale alongside the dilution-adjusted slope removing intercept-only
+#' local weights, and (C) entry weight of intercept-only local models among
+#' successful fits.
+#'
+#' @param pseudoSiteDirectories Character vector of directories holding
+#'   `export/pseudoSites.csv` and `export/pseudoSiteCounts.csv` (deduplicated
+#'   by task, held-out database, split, and method).
+#' @param populationFile Path to `population.csv` (columns `task`, `database`,
+#'   `entries`, `outcomes`) used to compute exact training-entry denominators.
+#' @param outputDirectory Directory for the rendered PDF and PNG.
+#' @param filename Output file stem (default `"smallSites"`).
+#' @return Character vector of written paths, invisibly.
+#' @export
+writeSmallSitesFigure <- function(pseudoSiteDirectories, populationFile, outputDirectory,
+                                  filename = "smallSites") {
+  if (!requireNamespace("ggplot2", quietly = TRUE) || !requireNamespace("gtable", quietly = TRUE)) {
+    stop("writeSmallSitesFigure() needs ggplot2 and gtable", call. = FALSE)
+  }
+  readExport <- function(name) {
+    parts <- lapply(pseudoSiteDirectories, function(d) {
+      utils::read.csv(file.path(d, "export", name), stringsAsFactors = FALSE)
+    })
+    do.call(rbind, parts)
+  }
+  ps <- readExport("pseudoSites.csv")
+  ct <- readExport("pseudoSiteCounts.csv")
+  ps <- ps[!duplicated(ps[c("task", "heldOutDatabase", "split", "method")]), , drop = FALSE]
+  ct <- ct[!duplicated(ct[c("task", "heldOutDatabase", "split")]), , drop = FALSE]
+  pop <- utils::read.csv(populationFile, stringsAsFactors = FALSE)
+  plt <- smallSitesFigure(ps, ct, pop)
+  dir.create(outputDirectory, recursive = TRUE, showWarnings = FALSE)
+  paths <- character()
+  for (ext in c("pdf", "png")) {
+    path <- file.path(outputDirectory, paste0(filename, ".", ext))
+    ggplot2::ggsave(path, plt, width = 7.5, height = 7.2, dpi = 300, bg = "white")
+    paths <- c(paths, path)
+  }
+  invisible(paths)
+}
+
+smallSitesFigure <- function(pseudoSites, pseudoSiteCounts, population) {
+  .data <- ggplot2::.data
+  gridSplits <- c(outcomes10 = 10, outcomes30 = 30, outcomes50 = 50, outcomes100 = 100,
+    outcomes250 = 250, outcomes500 = 500, outcomes1000 = 1000, database = 3000)
+  avg <- pseudoSites[pseudoSites$method == "LocalAvgLasso" &
+    pseudoSites$split %in% names(gridSplits), , drop = FALSE]
+  # Compute exact training entry count N_train per (task, heldOutDatabase)
+  totByTask <- stats::setNames(
+    tapply(population$entries, population$task, sum),
+    names(tapply(population$entries, population$task, sum))
+  )
+  hoKey <- paste(population$task, population$database)
+  avgKey <- paste(avg$task, avg$heldOutDatabase)
+  hoEntries <- population$entries[match(avgKey, hoKey)]
+  avg$trainEntries <- unname(totByTask[avg$task]) - hoEntries
+
+  # Join counts to compute exact renormalised intercept-only entry weight u among successful fits
+  ctKey <- paste(pseudoSiteCounts$task, pseudoSiteCounts$heldOutDatabase, pseudoSiteCounts$split)
+  avCtKey <- paste(avg$task, avg$heldOutDatabase, avg$split)
+  ci <- match(avCtKey, ctKey)
+  stopifnot(!anyNA(ci))
+  failedShare <- pseudoSiteCounts$failedEntries[ci] / avg$trainEntries
+  avg$u <- pmin(pmax(pseudoSiteCounts$interceptOnlyEntryShare[ci] / (1 - failedShare), 0), 1)
+  avg$slopeAdj <- (1 - avg$u) * avg$calibrationSlope
+  avg$x <- unname(gridSplits[avg$split])
+  avg$isGrid <- avg$split != "database"
+  avg$taskLabel <- factor(figureLabels$task[avg$task], levels = figureLabels$task)
+
+  # Subtle deterministic log-x offset per task so overlapping individual points remain legible
+  taskOffsets <- c(0.955, 1.000, 1.047)
+  avg$xDodged <- avg$x * taskOffsets[as.integer(avg$taskLabel)]
+
+  # Task-level medians per split
+  aggMed <- function(col) {
+    res <- stats::aggregate(avg[[col]], by = list(taskLabel = avg$taskLabel, split = avg$split,
+      x = avg$x, isGrid = avg$isGrid), FUN = stats::median, na.rm = TRUE)
+    names(res)[names(res) == "x.1"] <- col
+    # Handle R aggregate naming when grouping column is named 'x'
+    names(res)[ncol(res)] <- col
+    res
+  }
+  medAuc <- aggMed("aucDifference")
+  medSlopeObs <- aggMed("calibrationSlope")
+  medSlopeAdj <- aggMed("slopeAdj")
+  medU <- aggMed("u")
+
+  # Combine observed and dilution-adjusted median slopes for Panel B linetype legend
+  seriesLabels <- c(obs = "Observed slope", adj = "Excluding intercept-only dilution")
+  medSlopeAll <- rbind(
+    data.frame(taskLabel = medSlopeObs$taskLabel, split = medSlopeObs$split, x = medSlopeObs$x,
+      isGrid = medSlopeObs$isGrid, slope = medSlopeObs$calibrationSlope,
+      series = factor(seriesLabels[["obs"]], levels = seriesLabels), stringsAsFactors = FALSE),
+    data.frame(taskLabel = medSlopeAdj$taskLabel, split = medSlopeAdj$split, x = medSlopeAdj$x,
+      isGrid = medSlopeAdj$isGrid, slope = medSlopeAdj$slopeAdj,
+      series = factor(seriesLabels[["adj"]], levels = seriesLabels), stringsAsFactors = FALSE)
+  )
+
+  taskCols <- stats::setNames(figureTaskColors, figureLabels$task)
+  taskShps <- stats::setNames(figureTaskShapes, figureLabels$task)
+  xBreaks <- c(10, 30, 50, 100, 250, 500, 1000, 3000)
+  xLabels <- c("10", "30", "50", "100", "250", "500", "1,000", "Whole\nDBs")
+  dividerX <- 1750
+
+  basePanel <- function(showX = FALSE, showLegend = FALSE) {
+    ggplot2::theme_minimal(base_size = 10.5) +
+      ggplot2::theme(
+        text = ggplot2::element_text(colour = figureInk[["primary"]]),
+        axis.text = ggplot2::element_text(colour = figureInk[["secondary"]]),
+        axis.text.x = if (showX) ggplot2::element_text(colour = figureInk[["secondary"]], size = 9.5) else ggplot2::element_blank(),
+        axis.ticks.x = if (showX) ggplot2::element_line(colour = figureInk[["muted"]], linewidth = 0.35) else ggplot2::element_blank(),
+        axis.title.x = if (showX) ggplot2::element_text(margin = ggplot2::margin(t = 6), size = 10.5) else ggplot2::element_blank(),
+        axis.title.y = ggplot2::element_text(size = 9.8, margin = ggplot2::margin(r = 6)),
+        panel.grid.minor = ggplot2::element_blank(),
+        panel.grid.major.x = ggplot2::element_blank(),
+        panel.grid.major.y = ggplot2::element_line(colour = figureInk[["grid"]], linewidth = 0.35),
+        panel.border = ggplot2::element_rect(fill = NA, colour = figureInk[["muted"]], linewidth = 0.45),
+        plot.tag = ggplot2::element_text(face = "bold", size = 12, colour = figureInk[["primary"]]),
+        plot.tag.position = "topleft",
+        legend.position = if (showLegend) "top" else "none",
+        legend.justification = "left",
+        legend.title = ggplot2::element_blank(),
+        legend.text = ggplot2::element_text(size = 9.5),
+        legend.margin = ggplot2::margin(b = 2),
+        plot.margin = ggplot2::margin(t = if (showLegend) 4 else 5, r = 12, b = if (showX) 4 else 3, l = 4)
+      )
+  }
+
+  xScale <- ggplot2::scale_x_log10(breaks = xBreaks, labels = xLabels, limits = c(8.2, 3700), expand = c(0.01, 0.01))
+
+  # Panel A: Held-out AUC difference vs pooled lasso
+  pA <- ggplot2::ggplot() +
+    ggplot2::geom_vline(xintercept = dividerX, colour = figureInk[["muted"]], linetype = "dotted", linewidth = 0.45) +
+    ggplot2::geom_hline(yintercept = 0, colour = figureInk[["muted"]], linetype = "dashed", linewidth = 0.45) +
+    ggplot2::geom_point(data = avg, ggplot2::aes(x = .data$xDodged, y = .data$aucDifference,
+      colour = .data$taskLabel, shape = .data$taskLabel), size = 1.6, alpha = 0.28, show.legend = FALSE) +
+    ggplot2::geom_line(data = medAuc[medAuc$isGrid, , drop = FALSE],
+      ggplot2::aes(x = .data$x, y = .data$aucDifference, colour = .data$taskLabel), linewidth = 0.85) +
+    ggplot2::geom_point(data = medAuc,
+      ggplot2::aes(x = .data$x, y = .data$aucDifference, colour = .data$taskLabel, shape = .data$taskLabel), size = 2.4) +
+    xScale +
+    ggplot2::scale_y_continuous(breaks = seq(-0.06, 0.02, by = 0.02),
+      labels = function(v) signedNumber(v, 2), limits = c(-0.068, 0.022)) +
+    ggplot2::scale_colour_manual(values = taskCols) +
+    ggplot2::scale_shape_manual(values = taskShps) +
+    ggplot2::labs(y = "AUC difference\nvs pooled", x = NULL, tag = "A") +
+    basePanel(showX = FALSE, showLegend = TRUE)
+
+  # Panel B: Calibration slope (log scale) — observed (solid) vs dilution-adjusted b_+ (dashed)
+  pB <- ggplot2::ggplot() +
+    ggplot2::geom_vline(xintercept = dividerX, colour = figureInk[["muted"]], linetype = "dotted", linewidth = 0.45) +
+    ggplot2::geom_hline(yintercept = 1, colour = figureInk[["muted"]], linetype = "dashed", linewidth = 0.45) +
+    ggplot2::geom_point(data = avg, ggplot2::aes(x = .data$xDodged, y = .data$calibrationSlope,
+      colour = .data$taskLabel, shape = .data$taskLabel), size = 1.5, alpha = 0.22, show.legend = FALSE) +
+    ggplot2::geom_line(data = medSlopeAll[medSlopeAll$isGrid, , drop = FALSE],
+      ggplot2::aes(x = .data$x, y = .data$slope, colour = .data$taskLabel, linetype = .data$series,
+        group = interaction(.data$taskLabel, .data$series)), linewidth = 0.8) +
+    ggplot2::geom_point(data = medSlopeObs,
+      ggplot2::aes(x = .data$x, y = .data$calibrationSlope, colour = .data$taskLabel, shape = .data$taskLabel),
+      size = 2.4, show.legend = FALSE) +
+    ggplot2::geom_point(data = medSlopeAdj[medSlopeAdj$x <= 100, , drop = FALSE],
+      ggplot2::aes(x = .data$x, y = .data$slopeAdj, colour = .data$taskLabel, shape = .data$taskLabel),
+      size = 1.9, alpha = 0.85, show.legend = FALSE) +
+    xScale +
+    ggplot2::scale_y_log10(breaks = c(0.5, 1, 2, 5, 10, 30, 100),
+      labels = c("0.5", "1", "2", "5", "10", "30", "100"), limits = c(0.35, 130)) +
+    ggplot2::scale_colour_manual(values = taskCols, guide = "none") +
+    ggplot2::scale_shape_manual(values = taskShps, guide = "none") +
+    ggplot2::scale_linetype_manual(values = stats::setNames(c("solid", "22"), seriesLabels)) +
+    ggplot2::guides(linetype = ggplot2::guide_legend(override.aes = list(colour = figureInk[["primary"]], linewidth = 0.8))) +
+    ggplot2::labs(y = "Calibration slope\n(log scale)", x = NULL, tag = "B") +
+    basePanel(showX = FALSE, showLegend = TRUE) +
+    ggplot2::theme(legend.position = c(0.84, 0.95), legend.justification = c(1, 1),
+      legend.background = ggplot2::element_rect(fill = ggplot2::alpha("white", 0.92), colour = NA),
+      legend.key.width = grid::unit(18, "pt"), legend.spacing.y = grid::unit(1, "pt"),
+      legend.text = ggplot2::element_text(size = 8.6),
+      plot.margin = ggplot2::margin(t = 5, r = 12, b = 3, l = 4))
+
+  # Panel C: Intercept-only entry weight u (%) among successful fits
+  pC <- ggplot2::ggplot() +
+    ggplot2::geom_vline(xintercept = dividerX, colour = figureInk[["muted"]], linetype = "dotted", linewidth = 0.45) +
+    ggplot2::geom_point(data = avg, ggplot2::aes(x = .data$xDodged, y = 100 * .data$u,
+      colour = .data$taskLabel, shape = .data$taskLabel), size = 1.6, alpha = 0.28, show.legend = FALSE) +
+    ggplot2::geom_line(data = medU[medU$isGrid, , drop = FALSE],
+      ggplot2::aes(x = .data$x, y = 100 * .data$u, colour = .data$taskLabel), linewidth = 0.85) +
+    ggplot2::geom_point(data = medU,
+      ggplot2::aes(x = .data$x, y = 100 * .data$u, colour = .data$taskLabel, shape = .data$taskLabel), size = 2.4) +
+    xScale +
+    ggplot2::scale_y_continuous(breaks = seq(0, 100, by = 25),
+      labels = function(v) paste0(v, "%"), limits = c(-3, 104)) +
+    ggplot2::scale_colour_manual(values = taskCols) +
+    ggplot2::scale_shape_manual(values = taskShps) +
+    ggplot2::labs(y = "Intercept-only\nweight (%)", x = "Expected outcomes per training site", tag = "C") +
+    basePanel(showX = TRUE, showLegend = FALSE)
+
+  deferredFigure(function() stackedPlots(list(pA, pB, pC), heights = c(1.18, 1.24, 1.15)))
 }

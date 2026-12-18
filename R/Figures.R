@@ -854,7 +854,7 @@ costFigure <- function(communication, auc) {
         axis.text.y = if (first) ggplot2::element_text(colour = figureInk[["secondary"]]) else ggplot2::element_blank(),
         # A frame around each panel shows that the four have their own axes.
         panel.border = ggplot2::element_rect(fill = NA, colour = figureInk[["muted"]], linewidth = 0.4),
-        legend.position = if (first) "top" else "none", plot.margin = ggplot2::margin(5, 10, 5, 4))
+        legend.position = "none", plot.margin = ggplot2::margin(5, 10, 5, 4))
   }
   logLabels <- function(units) function(x) {
     out <- character(length(x))
@@ -891,7 +891,20 @@ costFigure <- function(communication, auc) {
   difference <- interval(summarised("aucDifference"), "AUC difference") +
     ggplot2::geom_vline(xintercept = 0, colour = figureInk[["muted"]], linewidth = 0.4) +
     ggplot2::scale_x_continuous(breaks = seq(-0.1, 0.1, by = 0.01), labels = function(x) signedNumber(x, 2))
-  deferredFigure(function() alignedPlots(list(bytes, exchanges, overlap, difference)))
+  deferredFigure(function() {
+    legPlot <- bytes + ggplot2::theme(legend.position = "top", legend.justification = "center",
+      legend.margin = ggplot2::margin(2, 0, 2, 0), legend.box.margin = ggplot2::margin(0, 0, 4, 0))
+    legGrob <- ggplot2::ggplotGrob(legPlot)
+    legIdx <- which(legGrob$layout$name %in% c("guide-box-top", "guide-box"))
+    leg <- legGrob$grobs[[legIdx[[1]]]]
+    panels <- alignedPlots(list(bytes, exchanges, overlap, difference))
+    legHeight <- grid::unit(sum(grid::convertHeight(leg$heights, "pt", valueOnly = TRUE)), "pt")
+    gt <- gtable::gtable(widths = grid::unit(1, "npc"),
+      heights = grid::unit.c(legHeight, grid::unit(1, "null")))
+    gt <- gtable::gtable_add_grob(gt, leg, t = 1, l = 1)
+    gt <- gtable::gtable_add_grob(gt, panels, t = 2, l = 1)
+    gt
+  })
 }
 
 # Stacks plots vertically with their panel left/right edges aligned.
